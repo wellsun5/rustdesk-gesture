@@ -28,6 +28,7 @@ import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
 import android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
 import android.media.MediaCodecList
 import android.media.MediaFormat
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -287,6 +288,26 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // v15: 把 RustDesk 直接写进磁盘的文件登记进媒体库
+    // (相册只读 MediaStore 花名册，不扫磁盘，直写文件不会自动登记)
+    private fun scanMedia(path: String) {
+        try {
+            val f = File(path)
+            if (!f.exists()) return
+            val files: List<String> = if (f.isDirectory) {
+                f.walkTopDown().filter { it.isFile }.map { it.absolutePath }.toList()
+            } else {
+                listOf(f.absolutePath)
+            }
+            if (files.isNotEmpty()) {
+                MediaScannerConnection.scanFile(this, files.toTypedArray(), null, null)
+                Log.d(logTag, "scanMedia: ${files.size} file(s) under $path")
+            }
+        } catch (e: Exception) {
+            Log.w(logTag, "scanMedia failed: $e")
+        }
+    }
+
     private fun initFlutterChannel(flutterMethodChannel: MethodChannel) {
         flutterMethodChannel.setMethodCallHandler { call, result ->
             if (documentPicker.handle(call, result)) return@setMethodCallHandler
@@ -352,6 +373,16 @@ class MainActivity : FlutterActivity() {
                         requestPermission(context, "android.permission.WRITE_EXTERNAL_STORAGE")
                     }
                     result.success(true)
+                }
+                // v15: 文件传输完成后把落地文件登记进媒体库，相册立即可见
+                "scan_media" -> {
+                    val path = call.argument<String>("path")
+                    if (path != null) {
+                        scanMedia(path)
+                        result.success(true)
+                    } else {
+                        result.success(false)
+                    }
                 }
                 "request_permission" -> {
                     if (call.arguments is String) {

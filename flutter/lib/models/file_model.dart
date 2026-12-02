@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/utils/download_paths.dart';
@@ -666,6 +667,11 @@ class FileController {
         });
         continue;
       }
+      if (isRemoteToLocal) {
+        // v15: 记住下载落点，传输完成后登记媒体库
+        jobController
+            .setJobTo(jobID, PathUtil.join(toPath, from.name, isWindows));
+      }
       transferJobs.add((from, jobID));
       transferJobIds.add(jobID);
     }
@@ -1135,6 +1141,15 @@ class JobController {
     return jobID;
   }
 
+  // v15: 记录本地落点，传输完成后据此通知媒体库
+  // （相册只读 MediaStore 花名册，不扫磁盘，直写文件不会自动登记）
+  void setJobTo(int id, String to) {
+    final i = getJob(id);
+    if (i >= 0 && i < jobTable.length) {
+      jobTable[i].to = to;
+    }
+  }
+
   int addDeleteFileJob(Entry file, bool isRemote) {
     final jobID = JobController.jobID.next();
     jobTable.add(JobProgress()
@@ -1225,6 +1240,12 @@ class JobController {
       if (fileNum != null) job.fileNum = fileNum;
       if (speed != null) job.speed = speed;
       job.state = JobState.done;
+      // v15: 手机收到文件后登记进媒体库，相册立刻可见
+      if (job.type == JobType.transfer &&
+          job.isRemoteToLocal &&
+          job.to.isNotEmpty) {
+        _scanMediaFile(job.to);
+      }
     }
     jobTable.refresh();
     if (job.state == JobState.done || job.state == JobState.error) {
@@ -1235,6 +1256,16 @@ class JobController {
     } else {
       // An awaiting file-deletion batch refreshes when removeAction finishes.
       return job.type != JobType.deleteFile || !waitingForResult;
+    }
+  }
+
+  // v15: 通知 Android 媒体库登记文件/目录（相册只读媒体库，不扫磁盘）
+  void _scanMediaFile(String p) {
+    if (!isAndroid) return;
+    try {
+      const MethodChannel('mChannel').invokeMethod('scan_media', {'path': p});
+    } catch (e) {
+      debugPrint('scan_media failed: $e');
     }
   }
 
