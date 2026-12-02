@@ -38,6 +38,8 @@ class _FileThumbnailState extends State<FileThumbnail> {
   static const _maxConcurrent = 4;
   static int _active = 0;
   static final _waiters = <Completer<void>>[];
+  // 同一个文件只下载一次（列表重建/滚动时常见重复请求）
+  static final _inflight = <String>{};
 
   String? _imagePath;
   bool _started = false;
@@ -126,10 +128,19 @@ class _FileThumbnailState extends State<FileThumbnail> {
   }
 
   Future<String?> _downloadRemote() async {
+    final key = _cacheKey();
+    if (_inflight.contains(key)) return null;
+    _inflight.add(key);
     try {
       final dir = await _thumbDirPath();
-      final dest = '$dir/${_cacheKey()}.img';
+      final dest = '$dir/$key.img';
       final f = File(dest);
+      // 清掉上次失败留下的残文件：否则 RustDesk 会弹"覆盖确认"对话框惊扰用户
+      if (await f.exists()) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
       // 静默下载：actId 不进 jobTable，UI 不会出现进度条
       bind.sessionSendFiles(
         sessionId: widget.sessionId,
@@ -155,6 +166,8 @@ class _FileThumbnailState extends State<FileThumbnail> {
     } catch (e) {
       debugPrint('remote thumbnail failed: $e');
       return null;
+    } finally {
+      _inflight.remove(key);
     }
   }
 

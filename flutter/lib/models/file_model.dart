@@ -1213,7 +1213,8 @@ class JobController {
     double? speed = 0;
     if (jobIndex == -1) {
       unregisterTransferConflictJob(id);
-      return true;
+      // v16: 静默任务（如缩略图下载）没有 UI 状态，不需要刷新列表
+      return false;
     }
     final job = jobTable[jobIndex];
     if (job.type == JobType.transfer &&
