@@ -1196,18 +1196,21 @@ class JobController {
   }
 
   Future<bool> jobDone(Map<String, dynamic> evt) async {
-    final waitingForResult = jobResultListener.isListening;
-    if (waitingForResult) {
-      jobResultListener.complete(evt);
-      // return;
-    }
     int id = -1;
-    int? fileNum = 0;
-    double? speed = 0;
     try {
       id = int.parse(evt['id']);
     } catch (_) {}
     final jobIndex = getJob(id);
+    // v16: 只有已登记的任务才唤醒等待中的结果监听器；
+    // 缩略图等静默任务不在 jobTable 里，不能干扰删除/重命名的等待流程
+    final waitingForResult =
+        jobResultListener.isListening && jobIndex != -1;
+    if (waitingForResult) {
+      jobResultListener.complete(evt);
+      // return;
+    }
+    int? fileNum = 0;
+    double? speed = 0;
     if (jobIndex == -1) {
       unregisterTransferConflictJob(id);
       return true;

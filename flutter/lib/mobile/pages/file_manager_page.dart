@@ -12,6 +12,7 @@ import '../../common.dart';
 import '../../common/widgets/dialog.dart';
 import '../../consts.dart';
 import '../../utils/android_documents.dart';
+import '../../utils/file_thumbnail.dart';
 
 class FileManagerPage extends StatefulWidget {
   FileManagerPage(
@@ -806,11 +807,12 @@ class _FileManagerViewState extends State<FileManagerView> {
                                 .iconTheme
                                 .color
                                 ?.withOpacity(0.7)))
-                    : Icon(
-                        entries[index].isFile
-                            ? Icons.feed_outlined
-                            : Icons.folder,
-                        size: 40),
+                    : FileThumbnail(
+                        entry: entries[index],
+                        isLocal: controller.isLocal,
+                        sessionId: controller.getSessionID(),
+                        size: 40,
+                      ),
                 title: Text(entries[index].name),
                 selected: selected,
                 subtitle: entries[index].isDrive
