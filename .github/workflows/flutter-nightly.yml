@@ -1,9 +1,13 @@
 name: Flutter Nightly Build
 
 on:
-  schedule:
-    # schedule build every night
-    - cron: "0 0 * * *"
+  # 2026-12-05: 停用每日定时构建。
+  # 该定时线连续 startup_failure（No jobs were run），每天给仓库所有者发失败邮件；
+  # 本项目出 APK/so 均走手动 workflow_dispatch 流水线，不依赖 nightly。
+  # 恢复方法：打开下面 schedule 三行注释，并在 GitHub Actions 页面重新 Enable 本 workflow。
+  # schedule:
+  #   # schedule build every night
+  #   - cron: "0 0 * * *"
   workflow_dispatch:
 
 jobs:
