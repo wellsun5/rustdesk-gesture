@@ -304,6 +304,30 @@ impl TransferJob {
         Ok(())
     }
 
+/// 通知本机文件管理器"这里多了个文件"。
+///
+/// 文件是先写成 xxx.download、收完才改回正式名字的。有些文件管理器
+/// （比如麒麟 UKUI）没把这次改名当成目录变动，视图就一直停在旧地图，
+/// 用户得手动刷新才看得见。这里在文件所在目录创建再删掉一个隐藏的
+/// 临时标记，制造一次标准的目录变动事件（Linux 的 inotify / macOS 的
+/// FSEvents / Windows 的资源管理器监听），文件管理器收到就自动重画。
+/// 只在非安卓端生效：安卓那边有 MediaStore 登记通道，不走这里。
+#[cfg(not(target_os = "android"))]
+fn poke_file_manager(target: &Path) {
+    let Some(dir) = target.parent() else {
+        return;
+    };
+    let stamp = hbb_common::get_time();
+    let marker = dir.join(format!(
+        ".rustdesk-refresh-{}-{}",
+        std::process::id(),
+        stamp
+    ));
+    if std::fs::File::create(&marker).is_ok() {
+        let _ = std::fs::remove_file(&marker);
+    }
+}
+
     pub fn finish_download(&self) -> ResultType<()> {
         if !self.is_download() {
             self.modify_time();
@@ -326,6 +350,9 @@ impl TransferJob {
             &target,
             filetime::FileTime::from_unix_time(entry.modified_time as _, 0),
         )?;
+        // 文件正式落地后敲一下目录，文件管理器自动刷新，无需用户手动 F5
+        #[cfg(not(target_os = "android"))]
+        Self::poke_file_manager(&target);
         Ok(())
     }
 }
