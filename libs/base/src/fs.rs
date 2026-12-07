@@ -795,7 +795,25 @@ impl TransferJob {
                 let download_path = format!("{}.download", get_string(&path));
                 let digest_path = format!("{}.digest", get_string(&path));
                 std::fs::remove_file(digest_path).ok();
-                std::fs::rename(download_path, &path).ok();
+                // Linux desktop file managers (e.g. peony) watch directory events
+                // asynchronously. If we rename xxx.download -> xxx too quickly,
+                // the manager hasn't stat'ed the .download entry yet and drops the
+                // new file from its model (user sees nothing until manual refresh).
+                // Keep the .download visible for at least ~400ms before renaming.
+                #[cfg(not(target_os = "android"))]
+                {
+                    if let Ok(meta) = std::fs::metadata(&download_path) {
+                        if let Ok(created) = meta.created() {
+                            if let Ok(age) = std::time::SystemTime::now().duration_since(created) {
+                                let need = std::time::Duration::from_millis(400).saturating_sub(age);
+                                if !need.is_zero() {
+                                    std::thread::sleep(need);
+                                }
+                            }
+                        }
+                    }
+                }
+                std::fs::rename(&download_path, &path).ok();
                 filetime::set_file_mtime(
                     &path,
                     filetime::FileTime::from_unix_time(entry.modified_time as _, 0),
