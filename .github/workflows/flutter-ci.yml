@@ -1,21 +1,26 @@
 name: Full Flutter CI
 
 on:
+  # 2026-12-07: 停用 push/PR 自动触发。
+  # 该线每次都 startup_failure（No jobs were run），反复给仓库所有者发失败邮件，
+  # 且从未真正跑过一次。本项目出 APK/so 走 build-avnc-gesture-apk.yml /
+  # build-desktop-so-aarch64.yml 手动流水线，不依赖这条 CI。
+  # 恢复方法：取消下面 pull_request / push 两段注释。
   workflow_dispatch:
-  pull_request:
-    paths-ignore:
-    - "docs/**"
-    - "README.md"
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - ".github/**"
-      - "docs/**"
-      - "README.md"
-      - "res/**"
-      - "appimage/**"
-      - "flatpak/**"
+  # pull_request:
+  #   paths-ignore:
+  #   - "docs/**"
+  #   - "README.md"
+  # push:
+  #   branches:
+  #     - master
+  #   paths-ignore:
+  #     - ".github/**"
+  #     - "docs/**"
+  #     - "README.md"
+  #     - "res/**"
+  #     - "appimage/**"
+  #     - "flatpak/**"
 
 jobs:
   run-ci:
