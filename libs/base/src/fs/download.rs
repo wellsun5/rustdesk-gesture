@@ -306,25 +306,34 @@ impl TransferJob {
 
 /// 通知本机文件管理器"这里多了个文件"。
 ///
-/// 文件是先写成 xxx.download、收完才改回正式名字的。有些文件管理器
-/// （比如麒麟 UKUI）没把这次改名当成目录变动，视图就一直停在旧地图，
-/// 用户得手动刷新才看得见。这里在文件所在目录创建再删掉一个隐藏的
-/// 临时标记，制造一次标准的目录变动事件（Linux 的 inotify / macOS 的
-/// FSEvents / Windows 的资源管理器监听），文件管理器收到就自动重画。
+/// 文件是先写成 xxx.download、收完才改回正式名字的。麒麟 UKUI 的 peony
+/// 在瞬间创建+改名时会丢单：它收到 rename 事件，但回头查 xxx.download
+/// 时文件已经被改掉（日志报 No such file or directory），于是新文件没进
+/// 列表，用户得手动刷新才看得见。
+///
+/// 实测有效的解法：在该目录创建一个**可见**的临时标记并让它存活约 0.4 秒。
+/// peony 会走 successfully added child 登记这个标记，顺带重扫目录，把漏掉
+/// 的新文件补进列表。两个要点（实测踩过坑）：
+///   1. 标记不能用点开头（.xxx）——peony 默认不显示隐藏文件，事件会被忽略；
+///   2. 标记必须存活一小段时间——瞬间建删 peony 一样查不到而丢单。
 /// 只在非安卓端生效：安卓那边有 MediaStore 登记通道，不走这里。
 #[cfg(not(target_os = "android"))]
 fn poke_file_manager(target: &Path) {
+    use std::thread;
+    use std::time::Duration;
+
     let Some(dir) = target.parent() else {
         return;
     };
     let stamp = hbb_common::get_time();
-    let marker = dir.join(format!(
-        ".rustdesk-refresh-{}-{}",
-        std::process::id(),
-        stamp
-    ));
+    let marker = dir.join(format!("rustdesk-refresh-{}-{}", std::process::id(), stamp));
     if std::fs::File::create(&marker).is_ok() {
-        let _ = std::fs::remove_file(&marker);
+        // 存活 0.4 秒再删，给文件管理器留出登记和重扫目录的时间。
+        // 用独立线程，不阻塞文件传输主线程。
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            let _ = std::fs::remove_file(&marker);
+        });
     }
 }
 
